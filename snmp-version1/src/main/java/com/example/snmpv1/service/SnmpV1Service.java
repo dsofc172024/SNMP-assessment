@@ -13,6 +13,8 @@ import org.snmp4j.util.TreeUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.example.entity.TrapRequest;
+
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
@@ -59,24 +61,31 @@ public class SnmpV1Service {
 		trapTtarget.setVersion(SnmpConstants.version1);
 		return trapTtarget;
 	}
+	
+	private String formatResult(ResponseEvent<Address> event) {
+		PDU response = Optional.ofNullable(event).map(ResponseEvent::getResponse).orElse(null);
 
-	public String get(String oid) throws IOException {
-		PDU pdu = new PDU();
-		pdu.add(new VariableBinding(new OID(oid)));
-		pdu.setType(PDU.GET);
+		if (response == null) {
+			return "Timeout occurred";
+		}
 
-		ResponseEvent<Address> event = snmp.send(pdu, target());
-		return formatResult(event);
+		if (response.getErrorStatus() != PDU.noError) {
+			return "Error: " + response.getErrorStatusText();
+		}
+
+		return response.get(0).toString();
 	}
 
-	public String getNext(String oid) throws IOException {
-		PDU pdu = new PDU();
-		pdu.add(new VariableBinding(new OID(oid)));
-		pdu.setType(PDU.GETNEXT);
+	public String getOrGetNext(String oid, int pduType) throws IOException {
+	    PDU pdu = new PDU();
+	    pdu.add(new VariableBinding(new OID(oid)));
+	        pdu.setType(pduType);
 
-		ResponseEvent<Address> event = snmp.send(pdu, target());
-		return formatResult(event);
+	    ResponseEvent<Address> event = snmp.send(pdu, target());
+	    return formatResult(event);
 	}
+	
+	
 
 	public List<String> walk(String rootOid) throws IOException {
 
@@ -125,8 +134,14 @@ public class SnmpV1Service {
 		return "Timeout occurred!";
 	}
 
-	public String sendTrap(String enterpriseOid, String agentAddr, int genericTrap, int specificTrap, String varOid,
-			String varValue) throws IOException {
+	public String sendTrap(TrapRequest request) throws IOException {
+		
+		String enterpriseOid = request.getEnterpriseOid();
+		String agentAddr = request.getAgentAddr();
+		int genericTrap = request.getGenericTrap();
+		int specificTrap = request.getSpecificTrap();
+		String varOid = request.getVarOid();
+		String varValue = request.getVarValue();
 
 		PDUv1 pdu = new PDUv1();
 
@@ -168,17 +183,5 @@ public class SnmpV1Service {
 		return "SNMPv1 trap sent successfully!";
 	}
 
-	public String formatResult(ResponseEvent<Address> event) {
-		PDU response = Optional.ofNullable(event).map(ResponseEvent::getResponse).orElse(null);
-
-		if (response == null) {
-			return "Timeout occurred";
-		}
-
-		if (response.getErrorStatus() != PDU.noError) {
-			return "Error: " + response.getErrorStatusText();
-		}
-
-		return response.get(0).toString();
-	}
+	
 }

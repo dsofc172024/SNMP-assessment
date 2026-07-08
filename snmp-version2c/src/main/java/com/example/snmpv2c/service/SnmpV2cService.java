@@ -12,6 +12,8 @@ import org.snmp4j.util.TreeUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.example.entity.TrapAndInformRequest;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,18 +60,10 @@ public class SnmpV2cService {
 		return trapTtarget;
 	}
 
-	public String get(String oid) throws IOException {
+	public String getOrGetNext(String oid, int pduType) throws IOException {
 		PDU pdu = new PDU();
 		pdu.add(new VariableBinding(new OID(oid)));
-		pdu.setType(PDU.GET);
-		String res = formatResult(snmp.send(pdu, target()));
-		return res;
-	}
-
-	public String getNext(String oid) throws IOException {
-		PDU pdu = new PDU();
-		pdu.add(new VariableBinding(new OID(oid)));
-		pdu.setType(PDU.GETNEXT);
+			pdu.setType(pduType);
 		String res = formatResult(snmp.send(pdu, target()));
 		return res;
 	}
@@ -160,24 +154,36 @@ public class SnmpV2cService {
 		return pdu;
 	}
 
-	public String sendTrap(String trapOid, String varOid, String varValue) throws IOException {
+	public String sendTrapOrInform(TrapAndInformRequest request, String type) throws IOException {
 
-		PDU pdu = createNotificationPdu(PDU.NOTIFICATION, trapOid, varOid, varValue);
-		snmp.send(pdu, trapTarget());
+	    int pduType;
 
-		return "SNMPv2c Trap sent successfully.";
-	}
+	    if ("INFORM".equalsIgnoreCase(type)) {
+	        pduType = PDU.INFORM;
+	    } else if ("TRAP".equalsIgnoreCase(type)) {
+	        pduType = PDU.NOTIFICATION;
+	    } else {
+	        throw new IllegalArgumentException("Invalid notification type: " + type);
+	    }
 
-	public String sendInform(String trapOid, String varOid, String varValue) throws IOException {
+	    PDU pdu = createNotificationPdu(
+	            pduType,
+	            request.getTrapOid(),
+	            request.getVarOid(),
+	            request.getVarValue());
 
-		PDU pdu = createNotificationPdu(PDU.INFORM, trapOid, varOid, varValue);
-		ResponseEvent<Address> response = snmp.send(pdu, trapTarget());
+	    if (pduType == PDU.NOTIFICATION) {
+	        snmp.send(pdu, trapTarget());
+	        return "SNMPv2c Trap sent successfully.";
+	    }
 
-		if (response == null || response.getResponse() == null) {
-			return "INFORM timeout occurred";
-		}
+	    ResponseEvent<Address> response = snmp.send(pdu, trapTarget());
 
-		return "INFORM acknowledged by receiver.";
+	    if (response == null || response.getResponse() == null) {
+	        return "INFORM timeout occurred";
+	    }
+
+	    return "INFORM acknowledged by receiver.";
 	}
 
 	public String formatResult(ResponseEvent<Address> event) {
