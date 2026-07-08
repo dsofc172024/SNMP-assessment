@@ -1,0 +1,5 @@
+com\example\snmpv1\SnmpV1Application.class
+com\example\snmpv1\config\SnmpV1SessionConfig.class
+com\example\snmpv1\controller\SnmpV1Controller.class
+com\example\snmpv1\trap\TrapReceiverV1.class
+com\example\snmpv1\service\SnmpV1Service.class

@@ -1,0 +1,10 @@
+server:
+  port: 8081
+
+snmp:
+  agent:
+    host: 127.0.0.1
+    port: 1161
+  community: public
+  trap:
+    listen-port: 1162
