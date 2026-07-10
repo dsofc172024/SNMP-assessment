@@ -1,32 +1,41 @@
 package com.example.entity;
 
+import java.util.List;
+
 public class TrapAndInformRequest {
 
+	// Notification OID (mandatory)
     private String trapOid;
-    private String varOid;
-    private String varValue;
 
+    // sysUpTime.0 (TimeTicks)
+    private long uptime;
+
+    // Additional variable bindings
+    private List<VarBind> varBinds;
+    
     public String getTrapOid() {
         return trapOid;
     }
 
-    public void setTrapOid(String trapOid) {
-        this.trapOid = trapOid;
-    }
+	public long getUptime() {
+		return uptime;
+	}
 
-    public String getVarOid() {
-        return varOid;
-    }
+	public void setUptime(long uptime) {
+		this.uptime = uptime;
+	}
 
-    public void setVarOid(String varOid) {
-        this.varOid = varOid;
-    }
+	public List<VarBind> getVarBinds() {
+		return varBinds;
+	}
 
-    public String getVarValue() {
-        return varValue;
-    }
+	public void setVarBinds(List<VarBind> varBinds) {
+		this.varBinds = varBinds;
+	}
 
-    public void setVarValue(String varValue) {
-        this.varValue = varValue;
-    }
+	public void setTrapOid(String trapOid) {
+		this.trapOid = trapOid;
+	}
+
+   
 }

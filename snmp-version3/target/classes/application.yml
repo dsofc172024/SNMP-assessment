@@ -1,0 +1,21 @@
+server:
+  port: 8083
+
+snmp:
+  agent:
+    host: 127.0.0.1
+    port: 1161
+  v3:
+    username: simulator
+    auth-protocol: MD5
+    auth-passphrase: auctoritas
+    priv-protocol: DES
+    priv-passphrase: privatus
+    security-level: authPriv
+    context-name: demo
+  trap:
+    listen-port: 3162
+
+logging:
+  level:
+    org.snmp4j: DEBUG

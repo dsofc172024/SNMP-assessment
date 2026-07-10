@@ -1,59 +1,62 @@
 package com.example.entity;
 
+import java.util.List;
+
 public class TrapRequest {
 
-    private String enterpriseOid;
-    private String agentAddr;
-    private int genericTrap;
-    private int specificTrap;
-    private String varOid;
-    private String varValue;
+	private String enterpriseOid;
+	private String agentAddr;
+	private int genericTrap;
+	private int specificTrap;
+	private long timestamp;
+	private List<VarBind> varbinds;
 
-    public String getEnterpriseOid() {
-        return enterpriseOid;
-    }
+	public String getEnterpriseOid() {
+		return enterpriseOid;
+	}
 
-    public void setEnterpriseOid(String enterpriseOid) {
-        this.enterpriseOid = enterpriseOid;
-    }
+	public void setEnterpriseOid(String enterpriseOid) {
+		this.enterpriseOid = enterpriseOid;
+	}
 
-    public String getAgentAddr() {
-        return agentAddr;
-    }
+	public String getAgentAddr() {
+		return agentAddr;
+	}
 
-    public void setAgentAddr(String agentAddr) {
-        this.agentAddr = agentAddr;
-    }
+	public void setAgentAddr(String agentAddr) {
+		this.agentAddr = agentAddr;
+	}
 
-    public int getGenericTrap() {
-        return genericTrap;
-    }
+	public int getGenericTrap() {
+		return genericTrap;
+	}
 
-    public void setGenericTrap(int genericTrap) {
-        this.genericTrap = genericTrap;
-    }
+	public void setGenericTrap(int genericTrap) {
+		this.genericTrap = genericTrap;
+	}
 
-    public int getSpecificTrap() {
-        return specificTrap;
-    }
+	public int getSpecificTrap() {
+		return specificTrap;
+	}
 
-    public void setSpecificTrap(int specificTrap) {
-        this.specificTrap = specificTrap;
-    }
+	public void setSpecificTrap(int specificTrap) {
+		this.specificTrap = specificTrap;
+	}
 
-    public String getVarOid() {
-        return varOid;
-    }
+	public long getTimestamp() {
+		return timestamp;
+	}
 
-    public void setVarOid(String varOid) {
-        this.varOid = varOid;
-    }
+	public void setTimestamp(long timestamp) {
+		this.timestamp = timestamp;
+	}
 
-    public String getVarValue() {
-        return varValue;
-    }
+	public List<VarBind> getVarbinds() {
+		return varbinds;
+	}
 
-    public void setVarValue(String varValue) {
-        this.varValue = varValue;
-    }
+	public void setVarbinds(List<VarBind> varbinds) {
+		this.varbinds = varbinds;
+	}
+
 }

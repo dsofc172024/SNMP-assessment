@@ -35,7 +35,7 @@ public class SnmpV2cController {
     }
 
     @GetMapping("/getbulk")
-    public List<String> getBulk(@RequestParam String oid,
+    public List<String> getBulk(@RequestParam List<String> oid,
                                  @RequestParam int nonRepeaters,
                                  @RequestParam int maxRepetitions) throws Exception {
         return snmpService.getBulk(oid, nonRepeaters, maxRepetitions);

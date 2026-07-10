@@ -12,10 +12,18 @@ import org.snmp4j.transport.DefaultUdpTransportMapping;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.example.snmpv2c.service.MibService;
+
 import java.io.IOException;
 
 @Component
 public class TrapAndInformReceiverV2c implements CommandResponder {
+
+	private MibService mibService;
+
+	public TrapAndInformReceiverV2c(MibService mibService) {
+		this.mibService = mibService;
+	}
 
 	@Value("${snmp.trap.listen-port}")
 	private int trapPort;
@@ -38,6 +46,11 @@ public class TrapAndInformReceiverV2c implements CommandResponder {
 
 		if (pdu.getType() == PDU.INFORM) {
 			System.out.println("INFORM received!");
+			for (VariableBinding vb : pdu.getVariableBindings()) {
+				String res = "Name: " + mibService.resolveName(vb.getOid().toString()) + " | OID: " + vb.getOid().toString()
+						+ " | Value: " + vb.getVariable();
+				System.out.println(res);
+			}
 
 			// Build and send the acknowledgement response, creates a separate object
 			PDU response = (PDU) pdu.clone();
@@ -54,7 +67,9 @@ public class TrapAndInformReceiverV2c implements CommandResponder {
 			System.out.println("TRAP received!");
 
 			for (VariableBinding vb : pdu.getVariableBindings()) {
-				System.out.println(vb.toString());
+				String res = "Name: " + mibService.resolveName(vb.getOid().toString()) + " | OID: " + vb.getOid().toString()
+						+ " | Value: " + vb.getVariable();
+				System.out.println(res);
 			}
 
 		}

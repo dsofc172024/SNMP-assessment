@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.example.entity.TrapAndInformRequest;
+import com.example.entity.VarBind;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -23,9 +24,12 @@ import java.util.Optional;
 public class SnmpV2cService {
 
 	private final Snmp snmp;
-	
-	public SnmpV2cService(Snmp snmp) {
+
+	private MibService mibService;
+
+	public SnmpV2cService(Snmp snmp, MibService mibService) {
 		this.snmp = snmp;
+		this.mibService = mibService;
 	}
 
 	@Value("${snmp.agent.host}")
@@ -63,18 +67,20 @@ public class SnmpV2cService {
 	public String getOrGetNext(String oid, int pduType) throws IOException {
 		PDU pdu = new PDU();
 		pdu.add(new VariableBinding(new OID(oid)));
-			pdu.setType(pduType);
+		pdu.setType(pduType);
 		String res = formatResult(snmp.send(pdu, target()));
 		return res;
 	}
 
-	public List<String> getBulk(String oid, int nonRepeaters, int maxRepetitions) throws IOException {
+	public List<String> getBulk(List<String> oids, int nonRepeaters, int maxRepetitions) throws IOException {
 
 		PDU pdu = new PDU();
 		pdu.setType(PDU.GETBULK);
 		pdu.setNonRepeaters(nonRepeaters);
 		pdu.setMaxRepetitions(maxRepetitions);
-		pdu.add(new VariableBinding(new OID(oid)));
+		for (String oid : oids) {
+			pdu.add(new VariableBinding(new OID(oid)));
+		}
 
 		ResponseEvent<Address> event = snmp.send(pdu, target());
 
@@ -88,7 +94,10 @@ public class SnmpV2cService {
 		PDU response = event.getResponse();
 
 		for (VariableBinding vb : response.getVariableBindings()) {
-			results.add(vb.toString());
+			String res = "Name: " + mibService.resolveName(vb.getOid().toString()) + " | OID: " + vb.getOid().toString()
+					+ " | Value: " + vb.getVariable();
+			System.out.println("RES:: " + res);
+			results.add(res);
 			System.out.println("Variable Binding: " + vb.toString());
 		}
 
@@ -117,7 +126,10 @@ public class SnmpV2cService {
 
 			if (bindings != null) {
 				for (VariableBinding vb : bindings) {
-					results.add(vb.toString());
+					String res = "Name: " + mibService.resolveName(vb.getOid().toString()) + " | OID: " + vb.getOid().toString()
+							+ " | Value: " + vb.getVariable();
+					System.out.println("RES:: " + res);
+					results.add(res);
 					System.out.println("Variable binding:: " + vb.toString());
 				}
 			}
@@ -137,53 +149,108 @@ public class SnmpV2cService {
 			if (response.getErrorStatus() != PDU.noError) {
 				return "SET failed: " + response.getErrorStatusText();
 			}
-			return "SET success: " + response.get(0);
+			String res = "Name: " + mibService.resolveName(response.get(0).getOid().toString()) + " | OID: " + response.get(0).getOid().toString()
+					+ " | Value: " + response.get(0).getVariable();
+			
+			return "SET success: " + res;
 		}
 		return "Timeout occurred!!";
 	}
 
-	private PDU createNotificationPdu(int type, String trapOid, String varOid, String varValue) {
+	private PDU createNotificationPdu(int type, String trapOid, long upTime, List<VarBind> varBind) {
 
 		PDU pdu = new PDU();
 
 		pdu.setType(type);
-		pdu.add(new VariableBinding(SnmpConstants.sysUpTime, new TimeTicks(0)));
+		pdu.add(new VariableBinding(SnmpConstants.sysUpTime, new TimeTicks(upTime)));
 		pdu.add(new VariableBinding(SnmpConstants.snmpTrapOID, new OID(trapOid)));
-		pdu.add(new VariableBinding(new OID(varOid), new OctetString(varValue)));
+		for (VarBind vb : varBind) {
+
+			Variable variable;
+
+			switch (vb.getType().toUpperCase()) {
+
+			case "INTEGER":
+				variable = new Integer32(Integer.parseInt(vb.getValue()));
+				break;
+
+			case "STRING":
+				variable = new OctetString(vb.getValue());
+				break;
+
+			case "OID":
+				variable = new OID(vb.getValue());
+				break;
+
+			case "TIMETICKS":
+				variable = new TimeTicks(Long.parseLong(vb.getValue()));
+				break;
+
+			case "IPADDRESS":
+				variable = new IpAddress(vb.getValue());
+				break;
+
+			case "COUNTER32":
+				variable = new Counter32(Long.parseLong(vb.getValue()));
+				break;
+
+			case "GAUGE32":
+				variable = new Gauge32(Long.parseLong(vb.getValue()));
+				break;
+
+			default:
+				throw new IllegalArgumentException("Unsupported type: " + vb.getType());
+			}
+
+			pdu.add(new VariableBinding(new OID(vb.getOid()), variable));
+
+		}
 
 		return pdu;
 	}
 
 	public String sendTrapOrInform(TrapAndInformRequest request, String type) throws IOException {
 
-	    int pduType;
+		int pduType;
 
-	    if ("INFORM".equalsIgnoreCase(type)) {
-	        pduType = PDU.INFORM;
-	    } else if ("TRAP".equalsIgnoreCase(type)) {
-	        pduType = PDU.NOTIFICATION;
-	    } else {
-	        throw new IllegalArgumentException("Invalid notification type: " + type);
-	    }
+		if ("INFORM".equalsIgnoreCase(type)) {
+			pduType = PDU.INFORM;
+		} else if ("TRAP".equalsIgnoreCase(type)) {
+			pduType = PDU.NOTIFICATION;
+		} else {
+			throw new IllegalArgumentException("Invalid notification type: " + type);
+		}
 
-	    PDU pdu = createNotificationPdu(
-	            pduType,
-	            request.getTrapOid(),
-	            request.getVarOid(),
-	            request.getVarValue());
+		PDU pdu = createNotificationPdu(pduType, request.getTrapOid(), request.getUptime(), request.getVarBinds());
 
-	    if (pduType == PDU.NOTIFICATION) {
-	        snmp.send(pdu, trapTarget());
-	        return "SNMPv2c Trap sent successfully.";
-	    }
+		if (pduType == PDU.NOTIFICATION) {
+			snmp.send(pdu, trapTarget());
+			return "SNMPv2c Trap sent successfully.";
+		}
 
-	    ResponseEvent<Address> response = snmp.send(pdu, trapTarget());
+		ResponseEvent<Address> response = snmp.send(pdu, trapTarget());
 
-	    if (response == null || response.getResponse() == null) {
-	        return "INFORM timeout occurred";
-	    }
+		if (response == null || response.getResponse() == null) {
+			return "INFORM timeout occurred";
+		}
 
-	    return "INFORM acknowledged by receiver.";
+		
+		PDU responsePdu = response.getResponse();
+
+		StringBuilder result = new StringBuilder("INFORM acknowledged. Response received:\n");
+
+		for (VariableBinding vb : responsePdu.getVariableBindings()) {
+
+		    result.append("Name: ")
+		          .append(mibService.resolveName(vb.getOid().toString()))
+		          .append(" | OID: ")
+		          .append(vb.getOid())
+		          .append(" | Value: ")
+		          .append(vb.getVariable())
+		          .append("\n");
+		}
+
+		return result.toString();
 	}
 
 	public String formatResult(ResponseEvent<Address> event) {
@@ -197,6 +264,18 @@ public class SnmpV2cService {
 			return "Error: " + response.getErrorStatusText();
 		}
 
-		return response.get(0).toString();
+		// return getNameOfOid(response.get(0).toString());
+
+		// formatting the output
+		VariableBinding vb = response.get(0);
+		String oid = vb.getOid().toString();
+		String oidName = mibService.resolveName(oid);
+		String value = vb.getVariable().toString();
+
+		return "OID : " + oid + " | OID Name : " + oidName + " | Value : " + value;
+	}
+
+	public String getNameOfOid(String oid) {
+		return mibService.resolveName(oid);
 	}
 }

@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.example.entity.TrapRequest;
+import com.example.entity.VarBind;
 
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
@@ -25,6 +26,8 @@ import java.util.Optional;
 public class SnmpV1Service {
 
 	private final Snmp snmp;
+
+	private final MibService mibService;
 
 	@Value("${snmp.agent.host}")
 	private String agentHost;
@@ -38,7 +41,8 @@ public class SnmpV1Service {
 	@Value("${snmp.trap.listen-port}")
 	private String trapListenPort;
 
-	public SnmpV1Service(Snmp snmp) {
+	public SnmpV1Service(Snmp snmp, MibService mibService) {
+		this.mibService = mibService;
 		this.snmp = snmp;
 	}
 
@@ -61,7 +65,7 @@ public class SnmpV1Service {
 		trapTtarget.setVersion(SnmpConstants.version1);
 		return trapTtarget;
 	}
-	
+
 	private String formatResult(ResponseEvent<Address> event) {
 		PDU response = Optional.ofNullable(event).map(ResponseEvent::getResponse).orElse(null);
 
@@ -72,24 +76,33 @@ public class SnmpV1Service {
 		if (response.getErrorStatus() != PDU.noError) {
 			return "Error: " + response.getErrorStatusText();
 		}
+		// formatting the output
+		VariableBinding vb = response.get(0);
+		String oid = vb.getOid().toString();
+		String oidName = mibService.resolveName(oid);
+		String value = vb.getVariable().toString();
 
-		return response.get(0).toString();
+		return "OID : " + oid + " | OID Name : " + oidName + " | Value : " + value;
+	}
+
+	public String getNameOfOid(String oid) {
+		return mibService.resolveName(oid);
 	}
 
 	public String getOrGetNext(String oid, int pduType) throws IOException {
-	    PDU pdu = new PDU();
-	    pdu.add(new VariableBinding(new OID(oid)));
-	        pdu.setType(pduType);
+		PDU pdu = new PDU();
+		pdu.add(new VariableBinding(new OID(oid)));
+		pdu.setType(pduType);
 
-	    ResponseEvent<Address> event = snmp.send(pdu, target());
-	    return formatResult(event);
+		ResponseEvent<Address> event = snmp.send(pdu, target());
+		return formatResult(event);
 	}
-	
-	
 
 	public List<String> walk(String rootOid) throws IOException {
 
 		TreeUtils treeUtils = new TreeUtils(snmp, new DefaultPDUFactory());
+
+		// starts the walk from the root OID
 		List<TreeEvent> events = treeUtils.getSubtree(target(), new OID(rootOid));
 
 		List<String> results = new ArrayList<>();
@@ -109,8 +122,11 @@ public class SnmpV1Service {
 
 			if (bindings != null) {
 				for (VariableBinding vb : bindings) {
-					results.add(vb.toString());
-					System.out.println("Variable binding:: "+vb.toString());
+					String res = "Name: " + mibService.resolveName(vb.getOid().toString()) + " | OID: " + vb.getOid().toString()
+							+ " | Value: " + vb.getVariable();
+					System.out.println("RES:: " + res);
+					results.add(res);
+					System.out.println("Variable binding:: " + vb.toString());
 				}
 			}
 		}
@@ -129,19 +145,22 @@ public class SnmpV1Service {
 			if (response.getErrorStatus() != PDU.noError) {
 				return "SET failed: " + response.getErrorStatusText();
 			}
-			return "SET success: " + response.get(0);
+			String res = "Name: " + mibService.resolveName(response.get(0).getOid().toString()) + " | OID: " + response.get(0).getOid().toString()
+					+ " | Value: " + response.get(0).getVariable();
+			
+			return "SET success: " + res;
 		}
 		return "Timeout occurred!";
 	}
 
 	public String sendTrap(TrapRequest request) throws IOException {
-		
+
 		String enterpriseOid = request.getEnterpriseOid();
 		String agentAddr = request.getAgentAddr();
 		int genericTrap = request.getGenericTrap();
 		int specificTrap = request.getSpecificTrap();
-		String varOid = request.getVarOid();
-		String varValue = request.getVarValue();
+
+		List<VarBind> varBinds = request.getVarbinds();
 
 		PDUv1 pdu = new PDUv1();
 
@@ -157,31 +176,94 @@ public class SnmpV1Service {
 		// Enterprise-specific trap number
 		pdu.setSpecificTrap(specificTrap);
 
-		// TimeTicks (1/100 second units)
+		// TimeTicks
 		long uptimeTicks = ManagementFactory.getRuntimeMXBean().getUptime() / 10;
 
 		pdu.setTimestamp(uptimeTicks);
 
-		// Trap payload
-		VariableBinding vb = new VariableBinding(new OID(varOid), new OctetString(varValue));
-
-		pdu.add(vb);
-
-		// Debug logging
 		System.out.println("SENDING SNMPv1 TRAP......");
 		System.out.println("Enterprise : " + enterpriseOid);
 		System.out.println("Agent      : " + agentAddr);
 		System.out.println("Generic    : " + genericTrap);
 		System.out.println("Specific   : " + specificTrap);
 		System.out.println("Timestamp  : " + uptimeTicks);
-		System.out.println("VarBind    : " + varOid + " = " + varValue);
+
+		System.out.println("Variable Bindings:");
+
+		for (VarBind vb : varBinds) {
+
+			Variable variable;
+
+			switch (vb.getType().toUpperCase()) {
+
+			case "INTEGER":
+				variable = new Integer32(Integer.parseInt(vb.getValue()));
+				break;
+
+			case "STRING":
+				variable = new OctetString(vb.getValue());
+				break;
+
+			case "OID":
+				variable = new OID(vb.getValue());
+				break;
+
+			case "TIMETICKS":
+				variable = new TimeTicks(Long.parseLong(vb.getValue()));
+				break;
+
+			case "IPADDRESS":
+				variable = new IpAddress(vb.getValue());
+				break;
+
+			case "COUNTER32":
+				variable = new Counter32(Long.parseLong(vb.getValue()));
+				break;
+
+			case "GAUGE32":
+				variable = new Gauge32(Long.parseLong(vb.getValue()));
+				break;
+
+			default:
+				throw new IllegalArgumentException("Unsupported variable type: " + vb.getType());
+			}
+
+			VariableBinding variableBinding = new VariableBinding(new OID(vb.getOid()), variable);
+
+			// Add the variable binding to the trap PDU
+			pdu.add(variableBinding);
+
+			System.out.println("   " + vb.getOid() + " (" + vb.getType() + ") = " + vb.getValue());
+		}
+
 		System.out.println("Target     : " + trapTarget().getAddress());
 		System.out.println();
+		System.out.println("PDU size:: " + pdu.size());
 
 		snmp.send(pdu, trapTarget());
 
 		return "SNMPv1 trap sent successfully!";
+
+//		// Trap payload
+//		VariableBinding vb = new VariableBinding(new OID(varOid), new OctetString(varValue));
+//		
+//
+//		pdu.add(vb);
+//
+//		// Debug logging
+//		System.out.println("SENDING SNMPv1 TRAP......");
+//		System.out.println("Enterprise : " + enterpriseOid);
+//		System.out.println("Agent      : " + agentAddr);
+//		System.out.println("Generic    : " + genericTrap);
+//		System.out.println("Specific   : " + specificTrap);
+//		System.out.println("Timestamp  : " + uptimeTicks);
+//		System.out.println("VarBind    : " + varOid + " = " + varValue);
+//		System.out.println("Target     : " + trapTarget().getAddress());
+//		System.out.println();
+//
+//		snmp.send(pdu, trapTarget());
+//
+//		return "SNMPv1 trap sent successfully!";
 	}
 
-	
 }
